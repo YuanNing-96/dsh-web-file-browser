@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Web file browser",
+    "description": "Browse any folder on the host machine in the DSH Web right sidebar and play audio and video in place. Open the + menu of the right sidebar tab strip and choose File browser, then use the path bar, the up button, or the home button to navigate; click a folder to enter it and a file to preview it in the sidebar. Images and text use DSH's built-in previewers; MP3, WAV, OGG, M4A, FLAC, OPUS, MP4, WEBM and MOV play with the browser's native decoders, streamed by byte range so large files can seek. The preview toolbar also gets an Open in new browser tab action. Web only: the desktop app registers nothing. Any signed-in owner of this deployment can read host files that the DSH process can read."
+  }
+}

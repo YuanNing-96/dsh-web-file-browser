@@ -1,0 +1,7 @@
+# dsh-web-file-browser bundle: Host routes for directory listing and
+# byte-range media streaming, plus the Web client UI (file browser page,
+# audio/video previewers, open-in-browser action).
+- insert:
+    - id: web-file-browser
+      name: dsh-web-file-browser
+      config: {}
