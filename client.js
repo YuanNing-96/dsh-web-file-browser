@@ -67,6 +67,7 @@ window.__ModuleLoader__.load({
       'media.failed': '浏览器无法播放这个文件。',
       'media.openInBrowser': '在浏览器打开',
       'action.openInBrowser': '在浏览器新标签页打开',
+      'action.showInFileBrowser': '在文件浏览中显示',
       'browser.up': '上一级',
       'browser.home': '主目录',
       'browser.workspace': '会话工作区',
@@ -86,6 +87,8 @@ window.__ModuleLoader__.load({
       'browser.back': '返回上一个文件夹',
       'browser.folder': '文件夹',
       'browser.file': '文件',
+      'browser.reloadPage': '刷新页面',
+      'error.boundary': '文件浏览页面出错了',
       'error.invalid-path': '路径无效，必须是文件夹的绝对路径',
       'error.not-found': '这个文件夹不存在',
       'error.not-directory': '这个路径不是文件夹',
@@ -106,6 +109,7 @@ window.__ModuleLoader__.load({
       'media.failed': 'The browser cannot play this file.',
       'media.openInBrowser': 'Open in browser',
       'action.openInBrowser': 'Open in a new browser tab',
+      'action.showInFileBrowser': 'Show in file browser',
       'browser.up': 'Parent folder',
       'browser.home': 'Home folder',
       'browser.workspace': 'Session folder',
@@ -125,6 +129,8 @@ window.__ModuleLoader__.load({
       'browser.back': 'Back to last folder',
       'browser.folder': 'folder',
       'browser.file': 'file',
+      'browser.reloadPage': 'Reload page',
+      'error.boundary': 'The file browser hit an error',
       'error.invalid-path': 'Invalid path; enter an absolute folder path',
       'error.not-found': 'This folder does not exist',
       'error.not-directory': 'This path is not a folder',
@@ -137,7 +143,7 @@ window.__ModuleLoader__.load({
     }
 
     const PAGE_CSS = `
-.dwfb-page{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.5;}
+.dwfb-page{display:flex;flex:1 1 auto;flex-direction:column;height:100%;min-height:0;min-width:0;color:var(--dsw-alias-label-primary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.5;}
 .dwfb-header{display:flex;flex-direction:column;gap:8px;padding:10px 12px 8px;border-bottom:0.5px solid var(--dsw-alias-border-l2);}
 .dwfb-toolbar{display:flex;align-items:center;gap:2px;min-height:28px;}
 .dwfb-tool{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;}
@@ -155,6 +161,8 @@ window.__ModuleLoader__.load({
 .dwfb-row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:5px 6px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;}
 .dwfb-row:hover{background:var(--dsw-alias-bg-layer-1);}
 .dwfb-row[data-dwfb-hidden="true"]{opacity:.6;}
+.dwfb-row[data-dwfb-selected="true"]{background:var(--dsw-alias-bg-layer-2);box-shadow:inset 2px 0 0 var(--dsw-alias-brand-primary);}
+.dwfb-row[data-dwfb-selected="true"] .dwfb-row-name{font-weight:600;}
 .dwfb-row-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:18px;height:18px;color:var(--dsw-alias-label-secondary);}
 .dwfb-row-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .dwfb-row-size{flex:none;color:var(--dsw-alias-label-secondary);font-size:11px;font-variant-numeric:tabular-nums;}
@@ -176,11 +184,12 @@ window.__ModuleLoader__.load({
 .dwfb-link{color:var(--dsw-alias-brand-primary);}
 `
     const ACTION_CSS = `
-.dwfb-open-action{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;color:var(--dsw-alias-label-secondary);text-decoration:none;}
+.dwfb-open-action{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;text-decoration:none;cursor:pointer;}
 .dwfb-open-action:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);}
+.dwfb-open-action:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;}
 `
     const EMPTY_ACTION_CSS = `
-.dwfb-empty-action{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-decoration:none;cursor:pointer;}
+.dwfb-empty-action{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:0;border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-decoration:none;cursor:pointer;}
 .dwfb-empty-action:hover{opacity:.85;}
 .dwfb-empty-action:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px;}
 `
@@ -207,6 +216,39 @@ window.__ModuleLoader__.load({
         index += 1
       } while (value >= 1024 && index < units.length - 1)
       return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[index]}`
+    }
+
+    /** Last segment of a host path in either separator spelling. */
+    function baseName(path) {
+      const value = String(path)
+      const trimmed = value.replace(/[\\/]+$/u, '')
+      if (trimmed === '') {
+        if (value === '') return ''
+        return value[0] === '\\' ? '\\' : '/'
+      }
+      const index = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+      return trimmed.slice(index + 1)
+    }
+
+    /** Directory part of a host absolute path, preserving its separator spelling. */
+    function parentDirectory(path) {
+      const value = String(path)
+      const index = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'))
+      if (index < 0) return '/'
+      const separator = value[index]
+      const directory = value.slice(0, index)
+      if (directory === '') return separator
+      if (/^[A-Za-z]:$/u.test(directory)) return `${directory}${separator}`
+      return directory
+    }
+
+    /** Index of the highlighted row: exact path first, then the same filename. */
+    function selectedIndexIn(entries, selectedPath) {
+      if (typeof selectedPath !== 'string') return -1
+      const exact = entries.findIndex(entry => entry.path === selectedPath)
+      if (exact >= 0) return exact
+      const name = baseName(selectedPath)
+      return name === '' ? -1 : entries.findIndex(entry => entry.name === name && entry.type === 'file')
     }
 
     /** Resolve a same-origin API route against the app's base URL. */
@@ -437,15 +479,51 @@ window.__ModuleLoader__.load({
         }, h(IconExternal, { size: 16 }), label))
     }
 
+    /** Toolbar button that opens a fresh file-browser tab at this file. */
+    function RevealInFileBrowserAction({ absolutePath, t, revealInFileBrowser }) {
+      const label = t('action.showInFileBrowser')
+      return h(React.Fragment, null,
+        h('style', null, ACTION_CSS),
+        h('button', {
+          type: 'button',
+          className: 'dwfb-open-action',
+          title: label,
+          'aria-label': label,
+          'data-web-file-browser-reveal': true,
+          onClick: event => { revealInFileBrowser(absolutePath, event.currentTarget) },
+        }, h(IconFolder, { size: 16 })))
+    }
+
+    /** Labeled sibling of the toolbar button for unsupported previews. */
+    function RevealInFileBrowserEmptyAction({ absolutePath, t, revealInFileBrowser }) {
+      const label = t('action.showInFileBrowser')
+      return h(React.Fragment, null,
+        h('style', null, EMPTY_ACTION_CSS),
+        h('button', {
+          type: 'button',
+          className: 'dwfb-empty-action',
+          title: label,
+          'data-web-file-browser-reveal-empty': true,
+          onClick: event => { revealInFileBrowser(absolutePath, event.currentTarget) },
+        }, h(IconFolder, { size: 16 }), label))
+    }
+
     // ---------------------------------------------------------------------
     // Right-sidebar page: file browser
     // ---------------------------------------------------------------------
 
-    function FileBrowserTitle({ useTabInfo }) {
+    function FileBrowserTitle({ useTabInfo, t }) {
       const { tab } = useTabInfo()
+      const navigation = tab.navigation
+      const params = navigation !== null && typeof navigation === 'object' ? navigation.params : undefined
+      let label = t('type.label')
+      if (params !== null && typeof params === 'object') {
+        if (typeof params.select === 'string') label = baseName(params.select)
+        else if (typeof params.path === 'string') label = baseName(params.path)
+      }
       return h(React.Fragment, null,
         h(IconFolder, { size: 16, style: { marginRight: 6 } }),
-        tab.title)
+        label)
     }
 
     function ToolButton({ label, disabled, pressed, onClick, children }) {
@@ -466,17 +544,21 @@ window.__ModuleLoader__.load({
       const { tab, panel } = useTabInfo()
       const cwd = useSessions(sessions => sessionDirectory(sessions, sessionId))
       const navigation = tab.navigation
-      const initialParam = navigation !== null && typeof navigation === 'object'
-        && navigation.params !== null && typeof navigation.params === 'object'
-        && typeof navigation.params.path === 'string' ? navigation.params.path : undefined
+      const navParams = navigation !== null && typeof navigation === 'object'
+        && navigation.params !== null && typeof navigation.params === 'object' ? navigation.params : undefined
+      const paramPath = navParams !== undefined && typeof navParams.path === 'string' ? navParams.path : undefined
+      const paramSelect = navParams !== undefined && typeof navParams.select === 'string' ? navParams.select : undefined
       const remembered = viewMemory.get(tab.id)
-      const initialPath = remembered?.path ?? initialParam ?? cwd ?? null
+      const initialPath = paramPath ?? remembered?.path ?? cwd ?? null
       const [path, setPath] = useState(initialPath)
-      const touched = useRef(remembered?.path !== undefined || initialParam !== undefined || cwd !== undefined)
+      const touched = useRef(paramPath !== undefined || remembered?.path !== undefined || cwd !== undefined)
       const [revision, setRevision] = useState(0)
       const [listing, setListing] = useState({ status: 'loading' })
       const [jump, setJump] = useState(typeof initialPath === 'string' ? initialPath : '')
-      const [showHidden, setShowHidden] = useState(remembered?.showHidden === true)
+      const [showHidden, setShowHidden] = useState(
+        remembered?.showHidden === true || (paramSelect !== undefined && baseName(paramSelect).startsWith('.')))
+      const [selectedPath, setSelectedPath] = useState(
+        paramSelect ?? (typeof remembered?.selectedPath === 'string' ? remembered.selectedPath : undefined))
       const [activeIndex, setActiveIndex] = useState(0)
       const [lastGoodPath, setLastGoodPath] = useState(
         typeof remembered?.path === 'string' ? remembered.path : undefined)
@@ -484,6 +566,9 @@ window.__ModuleLoader__.load({
       const bodyRef = useRef(null)
       const rowRefs = useRef([])
       const pendingFocus = useRef(false)
+      // A fresh reveal tab focuses and scrolls to its file once; a remount only
+      // restores the remembered scroll position.
+      const pendingSelect = useRef(remembered === undefined ? paramSelect : undefined)
       const scrollRestored = useRef(false)
 
       const storeView = useCallback(patch => {
@@ -491,10 +576,11 @@ window.__ModuleLoader__.load({
       }, [tab.id])
 
       // Remember where this tab is browsing so switching to a preview and back
-      // keeps the folder, the hidden-file choice, and the scroll position.
+      // keeps the folder, the hidden-file choice, the highlighted file, and the
+      // scroll position.
       useEffect(() => {
-        storeView({ path, showHidden })
-      }, [storeView, path, showHidden])
+        storeView({ path, showHidden, selectedPath })
+      }, [storeView, path, showHidden, selectedPath])
 
       // A Session directory can arrive after this page mounts; adopt it once
       // while the reader has not navigated yet.
@@ -540,30 +626,11 @@ window.__ModuleLoader__.load({
         }
       }, [path, revision])
 
-      useEffect(() => {
-        if (listing.status !== 'ready') return
-        setActiveIndex(0)
-        const body = bodyRef.current
-        if (body === null) return
-        // Restore the scroll position once when this tab body remounts.
-        if (!scrollRestored.current) {
-          scrollRestored.current = true
-          body.scrollTop = remembered !== undefined && remembered.path === listing.path && typeof remembered.scrollTop === 'number'
-            ? remembered.scrollTop
-            : 0
-        }
-        // Entering a folder with a row unmounts the focused row; land on the
-        // first row of the new level so keyboard navigation continues.
-        if (pendingFocus.current) {
-          pendingFocus.current = false
-          const first = rowRefs.current[0]
-          if (first !== undefined) first.focus()
-        }
-      }, [listing, remembered])
-
       const navigate = useCallback((next, focusFirst) => {
         touched.current = true
         pendingFocus.current = focusFirst === true
+        pendingSelect.current = undefined
+        setSelectedPath(undefined)
         // An explicit navigation starts at the top; remount restoration above
         // is only for returning to a tab.
         scrollRestored.current = true
@@ -613,16 +680,56 @@ window.__ModuleLoader__.load({
         if (!ready) return []
         return showHidden ? listing.entries : listing.entries.filter(entry => entry.hidden !== true)
       }, [listing, ready, showHidden])
+      const selectedIndex = useMemo(
+        () => (ready ? selectedIndexIn(visible, selectedPath) : -1),
+        [ready, visible, selectedPath])
       const hiddenCount = ready ? listing.entries.filter(entry => entry.hidden === true).length : 0
       const parent = ready && typeof listing.parent === 'string' ? listing.parent : null
       const currentPath = ready ? listing.path : (typeof path === 'string' ? path : '')
       const hiddenLabel = showHidden ? t('browser.hideHidden') : t('browser.showHidden')
       const canGoBack = lastGoodPath !== undefined && lastGoodPath !== currentPath
+
+      // After a listing commits: land on the highlighted row (or the first row),
+      // restore the remembered scroll position once on remount, and move focus
+      // only when the reader entered a folder or opened a reveal tab.
+      useEffect(() => {
+        if (listing.status !== 'ready') return
+        const body = bodyRef.current
+        if (body === null) return
+        setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0)
+        const pendingSelection = pendingSelect.current
+        if (!scrollRestored.current) {
+          scrollRestored.current = true
+          body.scrollTop = pendingSelection !== undefined
+            ? 0
+            : remembered !== undefined && remembered.path === listing.path && typeof remembered.scrollTop === 'number'
+              ? remembered.scrollTop
+              : 0
+        }
+        // Entering a folder with a row unmounts the focused row; land on the
+        // first row of the new level so keyboard navigation continues. The ref
+        // is null when the new folder has no rows.
+        if (pendingFocus.current) {
+          pendingFocus.current = false
+          const first = rowRefs.current[0]
+          if (first != null) first.focus()
+          return
+        }
+        if (pendingSelection !== undefined) {
+          pendingSelect.current = undefined
+          const row = rowRefs.current[selectedIndex]
+          if (row != null) {
+            row.scrollIntoView({ block: 'center' })
+            row.focus()
+          }
+        }
+      }, [listing, visible, selectedIndex, remembered])
+
       const focusRow = index => {
         const bounded = Math.max(0, Math.min(visible.length - 1, index))
         setActiveIndex(bounded)
         const row = rowRefs.current[bounded]
-        if (row !== undefined) row.focus()
+        if (row != null) row.focus()
       }
       const onRowKeyDown = (event, index) => {
         const targets = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: visible.length - 1 }
@@ -658,6 +765,7 @@ window.__ModuleLoader__.load({
               'data-dwfb-entry': entry.name,
               'data-dwfb-kind': entry.type,
               ...(entry.hidden === true ? { 'data-dwfb-hidden': 'true' } : {}),
+              ...(index === selectedIndex ? { 'data-dwfb-selected': 'true', 'aria-current': 'true' } : {}),
               title: entry.path,
               onClick: () => { onRow(entry) },
               onFocus: () => { setActiveIndex(index) },
@@ -711,6 +819,43 @@ window.__ModuleLoader__.load({
         content))
     }
 
+    /**
+     * Keep one failed render of the file-browser page from blanking the whole
+     * tab: show the message and a page reload instead.
+     */
+    class FileBrowserErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      componentDidCatch(error) {
+        console.error(`${TYPE_ID}: file browser view crashed`, error)
+      }
+
+      render() {
+        if (!this.state.failed) return this.props.children
+        const { t } = this.props
+        return h('div', { className: 'dwfb-error-box', 'data-web-file-browser-crashed': true },
+          h('style', null, PAGE_CSS),
+          h('p', { className: 'dwfb-error-line', role: 'alert' }, t('error.boundary')),
+          h('div', { className: 'dwfb-error-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dwfb-retry',
+              onClick: () => { window.location.reload() },
+            }, t('browser.reloadPage'))))
+      }
+    }
+
+    function FileBrowserPage(props) {
+      return h(FileBrowserErrorBoundary, { t: props.t }, h(FileBrowserBody, props))
+    }
+
     // ---------------------------------------------------------------------
     // Plugin registration
     // ---------------------------------------------------------------------
@@ -724,6 +869,20 @@ window.__ModuleLoader__.load({
     function apply(ctx) {
       if (isDesktopShell()) return
       const t = ctx.locale.bind(NS)
+      const revealInjected = () => ({
+        revealInFileBrowser: (absolutePath, element) => {
+          if (typeof absolutePath !== 'string' || absolutePath === '') return
+          // Resolve the pane from the clicked preview control when possible so
+          // the new browser tab opens beside that preview.
+          const target = typeof ctx.sidebarRight.focusedTarget === 'function'
+            ? ctx.sidebarRight.focusedTarget(element ?? null)
+            : undefined
+          ctx.sidebarRight.openTab(TYPE_KIND, {
+            params: { path: parentDirectory(absolutePath), select: absolutePath },
+            ...(target !== undefined && target.host === 'dock' ? { paneId: target.paneId } : {}),
+          })
+        },
+      })
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), `${TYPE_ID}: locale`)
       ctx.effect(() => ctx.documentPreviews.register(mediaDefinition(AUDIO_ID, AUDIO_EXTENSIONS, () => t('viewer.audio'))), `${TYPE_ID}: audio renderer`)
       ctx.effect(() => ctx.documentPreviews.register(mediaDefinition(VIDEO_ID, VIDEO_EXTENSIONS, () => t('viewer.video'))), `${TYPE_ID}: video renderer`)
@@ -734,14 +893,23 @@ window.__ModuleLoader__.load({
         name: 'sidebar.right.tab.document', key: VIDEO_ID, locale: NS,
       }, MediaBody)), `${TYPE_ID}: video body`)
       ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
-        name: 'sidebar.right.tab.document.actions', id: `${TYPE_ID}:open-in-browser`, locale: NS,
+        name: 'sidebar.right.tab.document.actions', id: `${TYPE_ID}:show-in-file-browser`, order: 10,
+        locale: NS, inject: revealInjected,
+      }, RevealInFileBrowserAction)), `${TYPE_ID}: show in file browser action`)
+      ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.actions', () => ctx.slots.register({
+        name: 'sidebar.right.tab.document.actions', id: `${TYPE_ID}:open-in-browser`, order: 11, locale: NS,
       }, OpenInBrowserAction)), `${TYPE_ID}: open in browser action`)
       ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.unpreviewable', () => ctx.slots.register({
-        name: 'sidebar.right.tab.document.unpreviewable', id: `${TYPE_ID}:open-in-browser`, locale: NS,
+        name: 'sidebar.right.tab.document.unpreviewable', id: `${TYPE_ID}:show-in-file-browser`, order: 10,
+        locale: NS, inject: revealInjected,
+      }, RevealInFileBrowserEmptyAction)), `${TYPE_ID}: show in file browser empty action`)
+      ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.unpreviewable', () => ctx.slots.register({
+        name: 'sidebar.right.tab.document.unpreviewable', id: `${TYPE_ID}:open-in-browser`, order: 11, locale: NS,
       }, OpenInBrowserEmptyAction)), `${TYPE_ID}: open in browser empty action`)
       ctx.effect(() => ctx.sidebarRightTabs.register({
         id: TYPE_ID,
         kind: TYPE_KIND,
+        multiple: true,
         priority: 'extension',
         title: () => t('type.label'),
         guide: [{
@@ -754,14 +922,14 @@ window.__ModuleLoader__.load({
       }), `${TYPE_ID}: file browser type`)
       ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
         name: 'sidebar.right.pane.tab', key: TYPE_ID, locale: NS,
-      }, FileBrowserBody)), `${TYPE_ID}: file browser body`)
+      }, FileBrowserPage)), `${TYPE_ID}: file browser body`)
       ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
-        name: 'sidebar.right.pane.tab.title', key: TYPE_ID,
+        name: 'sidebar.right.pane.tab.title', key: TYPE_ID, locale: NS,
       }, FileBrowserTitle)), `${TYPE_ID}: file browser title`)
     }
 
     return {
-      inject: ['slots', 'locale', 'sidebarRightTabs', 'documentPreviews'],
+      inject: ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'documentPreviews'],
       apply,
     }
   },

@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-file-browser",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A DeepSeek Harness Web UI plugin: browse any folder in the right sidebar, play audio and video, and open files in a browser tab.",
   "license": "AGPL-3.0-only",
   "private": true,
